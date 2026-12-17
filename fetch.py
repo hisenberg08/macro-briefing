@@ -1,77 +1,180 @@
 import feedparser
 import html
+import re
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from bs4 import BeautifulSoup
 from datetime import datetime, timezone
+from urllib.parse import urljoin
 
-USER_AGENT = "Mozilla/5.0 (compatible; PersonalMarketBriefing/1.0)"
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
-FEEDS = {
-    "Free Macro & Markets Podcasts": [
-        ("Bloomberg Odd Lots", "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/8a94442e-5a74-4fa2-8b8d-ae27003a8d6b/982f5071-765c-403d-969d-ae27003a8d83/podcast.rss"),
-        ("Macro Hive Conversations", "https://libsyn.com"),
-        ("MacroVoices", "https://podbean.com"),
-        ("IMF Podcasts", "https://libsyn.com"),
-    ],
-    "Central Bank & Institutional Blogs (10–15 Min Reads)": [
-        ("NY Fed: Liberty Street Economics", "https://newyorkfed.org"),
-        ("St. Louis Fed: On the Economy", "https://stlouisfed.org"),
-        ("Bank of England: Bank Underground", "https://bankunderground.co.uk"),
-        ("VoxEU (CEPR)", "https://cepr.org/rss/vox-content"),
-    ],
-    "Independent Macro & Market Blogs": [
-        ("Klement on Investing", "https://substack.com"),
-        ("Marginal Revolution", "https://marginalrevolution.com"),
-        ("Calculated Risk", "https://substack.com"),
-    ]
-}
+PODCAST_FEEDS = [
+    ("Goldman Sachs Exchanges", "https://megaphone.fm", "#1e3a8a"),
+    ("Bloomberg Odd Lots", "https://omnycontent.com", "#0f766e"),
+    ("Macro Hive Conversations", "https://libsyn.com", "#4338ca"),
+    ("MacroVoices", "https://podbean.com", "#b45309"),
+    ("IMF Podcasts", "https://libsyn.com", "#0369a1"),
+]
 
-cards_html = ""
-for category, sources in FEEDS.items():
-    items_html = ""
-    for label, url in sources:
+ARTICLE_FEEDS = [
+    ("NY Fed: Liberty Street", "https://newyorkfed.org", "#1d4ed8"),
+    ("St. Louis Fed: On the Economy", "https://stlouisfed.org", "#047857"),
+    ("Bank of England: Bank Underground", "https://bankunderground.co.uk", "#6d28d9"),
+    ("VoxEU (CEPR)", "https://cepr.org", "#be123c"),
+    ("Klement on Investing", "https://substack.com", "#0f766e"),
+    ("Marginal Revolution", "https://marginalrevolution.com", "#b45309"),
+    ("Calculated Risk", "https://substack.com", "#334155"),
+]
+
+def fetch_url(url, timeout=10):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", errors="ignore")
+
+def get_og_image(article_url):
+    try:
+        soup = BeautifulSoup(fetch_url(article_url, timeout=8), "html.parser")
+        for attr in [{"property": "og:image"}, {"name": "twitter:image"}, {"property": "twitter:image"}]:
+            tag = soup.find("meta", attrs=attr)
+            if tag and tag.get("content"):
+                img_url = urljoin(article_url, tag["content"].strip())
+                if img_url.startswith("http"):
+                    return img_url
+    except Exception:
+        pass
+    return ""
+
+def fetch_gs_outlooks():
+    url = "https://goldmansachs.com"
+    items = []
+    try:
+        soup = BeautifulSoup(fetch_url(url, timeout=15), "html.parser")
+        seen = set()
+        for a in soup.find_all("a", href=True):
+            href = a["href"]
+            title = " ".join(a.get_text().split())
+            if "/insights/articles/" in href and len(title) > 25 and href not in seen:
+                seen.add(href)
+                full_url = urljoin("https://goldmansachs.com", href)
+                items.append({
+                    "source": "Goldman Sachs Outlooks",
+                    "title": title,
+                    "link": full_url,
+                    "published": "Featured Outlook",
+                    "image": "",
+                    "accent": "#1e3a8a"
+                })
+                if len(items) >= 4:
+                    break
+    except Exception:
+        pass
+    if not items:
+        items.append({
+            "source": "Goldman Sachs Outlooks",
+            "title": "Explore Latest Goldman Sachs Macro & Market Outlooks",
+            "link": url,
+            "published": "Direct Portal",
+            "image": "",
+            "accent": "#1e3a8a"
+        })
+    return items
+
+def collect_articles():
+    articles = fetch_gs_outlooks()
+    for label, url, accent in ARTICLE_FEEDS:
         try:
             feed = feedparser.parse(url, agent=USER_AGENT)
-            for entry in feed.entries[:3]:  # Latest 3 items per source
-                title = html.escape(entry.get("title", "No Title"))
-                link = html.escape(entry.get("link", "#"))
-                published = html.escape(entry.get("published", "")[:16])
-                items_html += f"""
-                <li class="item">
-                    <a href="{link}" target="_blank" rel="noopener">{title}</a>
-                    <span class="meta">{html.escape(label)}{f' • {published}' if published else ''}</span>
-                </li>"""
-        except Exception as e:
-            items_html += f'<li class="item"><span class="meta">Could not load {html.escape(label)}</span></li>'
-            
-    cards_html += f"<section class='card'><h2>{html.escape(category)}</h2><ul>{items_html}</ul></section>"
+            for entry in feed.entries[:3]:
+                title = entry.get("title", "Untitled Article").strip()
+                link = entry.get("link", "#").strip()
+                published = entry.get("published", "")[:16].strip()
+                img = ""
+                if "media_thumbnail" in entry and entry.media_thumbnail:
+                    img = entry.media_thumbnail[0].get("url", "")
+                elif "media_content" in entry and entry.media_content:
+                    img = entry.media_content[0].get("url", "")
+                if not img:
+                    summary = entry.get("summary", "") or (entry.content[0].value if "content" in entry else "")
+                    match = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', summary)
+                    if match:
+                        img = urljoin(link, match.group(1))
+                articles.append({
+                    "source": label, "title": title, "link": link,
+                    "published": published, "image": img, "accent": accent
+                })
+        except Exception:
+            continue
 
-updated_time = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+    def enrich_image(item):
+        if not item["image"] and item["link"].startswith("http"):
+            item["image"] = get_og_image(item["link"])
+        return item
 
-page = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Global Markets & Macro Briefing</title>
-<style>
-  body {{ font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; max-width: 860px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }}
-  h1 {{ font-size: 1.6rem; margin-bottom: 0.25rem; color: #f8fafc; }}
-  .updated {{ color: #94a3b8; font-size: 0.85rem; margin-bottom: 2rem; }}
-  .card {{ background: #1e293b; border-radius: 10px; padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; border: 1px solid #334155; }}
-  h2 {{ font-size: 1.1rem; color: #38bdf8; margin-top: 0; border-bottom: 1px solid #334155; padding-bottom: 0.5rem; }}
-  ul {{ list-style: none; padding: 0; margin: 0; }}
-  .item {{ padding: 0.7rem 0; border-bottom: 1px solid #334155; }}
-  .item:last-child {{ border-bottom: none; }}
-  a {{ color: #f8fafc; text-decoration: none; font-weight: 500; display: block; margin-bottom: 0.15rem; }}
-  a:hover {{ color: #38bdf8; }}
-  .meta {{ font-size: 0.8rem; color: #94a3b8; }}
-</style>
-</head>
-<body>
-  <h1>Global Markets & Macro Briefing</h1>
-  <div class="updated">Last updated: {updated_time}</div>
-  {cards_html}
-</body>
-</html>"""
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        return list(executor.map(enrich_image, articles))
 
-with open("index.html", "w", encoding="utf-8") as f:
-    f.write(page)
+def collect_podcasts():
+    podcasts = []
+    for label, url, accent in PODCAST_FEEDS:
+        try:
+            feed = feedparser.parse(url, agent=USER_AGENT)
+            show_img = feed.feed.get("image", {}).get("href") or feed.feed.get("image", {}).get("url", "")
+            for entry in feed.entries[:3]:
+                title = entry.get("title", "Untitled Episode").strip()
+                link = entry.get("link", "#").strip()
+                published = entry.get("published", "")[:16].strip()
+                ep_img = entry.get("image", {}).get("href") or show_img
+                audio_url = ""
+                for enc in entry.get("enclosures", []):
+                    if "audio" in enc.get("type", "") or enc.get("href", "").endswith((".mp3", ".m4a")):
+                        audio_url = enc.get("href", "")
+                        break
+                podcasts.append({
+                    "source": label, "title": title, "link": link,
+                    "published": published, "image": ep_img, "audio": audio_url, "accent": accent
+                })
+        except Exception:
+            continue
+    return podcasts
+
+def render_article_cards(items):
+    cards = []
+    for item in items:
+        src, title, link = html.escape(item["source"]), html.escape(item["title"]), html.escape(item["link"])
+        pub, accent, img = html.escape(item["published"]), html.escape(item["accent"]), html.escape(item["image"])
+        fallback = f'<div class="fallback-cover" style="background: linear-gradient(135deg, {accent}, #0f172a);"><span>{src}</span></div>'
+        if img:
+            thumb = f'<div class="thumb-wrap"><img src="{img}" alt="" loading="lazy" onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\';">{fallback.replace("class=", "style=\"display:none;\" class=")}</div>'
+        else:
+            thumb = f'<div class="thumb-wrap">{fallback}</div>'
+        cards.append(f'<a class="media-card" href="{link}" target="_blank" rel="noopener">{thumb}<div class="card-body"><div class="source-tag">{src}</div><h3 class="card-title">{title}</h3><div class="card-meta">{pub or "10–20 min read"}</div></div></a>')
+    return "\n".join(cards)
+
+def render_podcast_cards(items):
+    cards = []
+    for item in items:
+        src, title, link = html.escape(item["source"]), html.escape(item["title"]), html.escape(item["link"])
+        pub, accent, img, audio = html.escape(item["published"]), html.escape(item["accent"]), html.escape(item["image"]), html.escape(item["audio"])
+        img_tag = f'<img src="{img}" alt="" loading="lazy" onerror="this.style.display=\'none\';">' if img else ''
+        thumb = f'<div class="thumb-wrap" style="background: linear-gradient(135deg, {accent}, #0f172a);">{img_tag}</div>'
+        btn = f'<button type="button" class="play-btn" data-audio="{audio}" data-title="{title}" data-source="{src}" data-img="{img}" onclick="playFromBtn(this)">▶ Play Episode</button>' if audio else f'<a class="play-btn link-btn" href="{link}" target="_blank" rel="noopener">Open Episode ↗</a>'
+        cards.append(f'<div class="media-card">{thumb}<div class="card-body"><div class="source-tag">{src}</div><h3 class="card-title">{title}</h3><div class="card-footer"><span class="card-meta">{pub}</span>{btn}</div></div></div>')
+    return "\n".join(cards)
+
+if __name__ == "__main__":
+    articles_data = collect_articles()
+    podcasts_data = collect_podcasts()
+    updated_time = datetime.now(timezone.utc).strftime('%b %d, %Y • %H:%M UTC')
+    with open("template.html", "r", encoding="utf-8") as f:
+        html_out = f.read()
+    for k, v in {
+        "__UPDATED_TIME__": updated_time,
+        "__ARTICLES_COUNT__": str(len(articles_data)),
+        "__PODCASTS_COUNT__": str(len(podcasts_data)),
+        "__ARTICLES_HTML__": render_article_cards(articles_data),
+        "__PODCASTS_HTML__": render_podcast_cards(podcasts_data),
+    }.items():
+        html_out = html_out.replace(k, v)
+    with open("index.html", "w", encoding="utf-8") as f:
+        f.write(html_out)

@@ -10,25 +10,28 @@ from urllib.parse import urljoin
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
 PODCAST_FEEDS = [
-    ("Goldman Sachs Exchanges", "https://megaphone.fm" + "GLD9218176758", "#1e3a8a"),
-    ("Bloomberg Odd Lots", "https://omnycontent.com" + "e73c998e-6e60-432f-8610-ae210140c5b1/8a94442e-5a74-4fa2-8b8d-ae27003a8d6b/982f5071-765c-403d-969d-ae27003a8d83/podcast.rss", "#0f766e"),
-    ("Macro Hive Conversations", "https://libsyn.com" + "rss", "#4338ca"),
-    ("MacroVoices", "https://podbean.com" + "feed.xml", "#b45309"),
-    ("IMF Podcasts", "https://libsyn.com" + "rss", "#0369a1"),
+    ("Goldman Sachs Exchanges", "feeds.megaphone.fm/GLD9218176758", "#1e3a8a"),
+    ("Bloomberg Odd Lots", "https://omnycontent.com", "#0f766e"),
+    ("Macro Hive Conversations", "https://libsyn.com", "#4338ca"),
+    ("MacroVoices", "https://podbean.com", "#b45309"),
+    ("IMF Podcasts", "https://libsyn.com", "#0369a1"),
 ]
 
 ARTICLE_FEEDS = [
-    ("NY Fed: Liberty Street", "https://newyorkfed.org" + "feed/", "#1d4ed8"),
-    ("St. Louis Fed: On the Economy", "https://stlouisfed.org" + "page%20resources/publications/blog-entries", "#047857"),
-    ("Bank of England: Bank Underground", "https://bankunderground.co.uk" + "feed/", "#6d28d9"),
-    ("VoxEU (CEPR)", "https://cepr.org" + "vox-content", "#be123c"),
-    ("Klement on Investing", "https://substack.com" + "feed", "#0f766e"),
-    ("Marginal Revolution", "https://marginalrevolution.com" + "feed", "#b45309"),
-    ("Calculated Risk", "https://substack.com" + "feed", "#334155"),
+    ("NY Fed: Liberty Street", "libertystreeteconomics.newyorkfed.org/feed/", "#1d4ed8"),
+    ("St. Louis Fed: On the Economy", "www.stlouisfed.org/rss/page%20resources/publications/blog-entries", "#047857"),
+    ("Bank of England: Bank Underground", "bankunderground.co.uk/feed/", "#6d28d9"),
+    ("VoxEU (CEPR)", "cepr.org/rss/vox-content", "#be123c"),
+    ("Klement on Investing", "https://substack.com", "#0f766e"),
+    ("Marginal Revolution", "https://marginalrevolution.com", "#b45309"),
+    ("Calculated Risk", "https://substack.com", "#334155"),
 ]
 
+def full_url(domain_path):
+    return domain_path if domain_path.startswith("http") else f"https://{domain_path}"
+
 def fetch_url(url, timeout=10):
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    req = urllib.request.Request(full_url(url), headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8", errors="ignore")
 
@@ -38,7 +41,7 @@ def get_og_image(article_url):
         for attr in [{"property": "og:image"}, {"name": "twitter:image"}, {"property": "twitter:image"}]:
             tag = soup.find("meta", attrs=attr)
             if tag and tag.get("content"):
-                img_url = urljoin(article_url, tag["content"].strip())
+                img_url = urljoin(full_url(article_url), tag["content"].strip())
                 if img_url.startswith("http"):
                     return img_url
     except Exception:
@@ -46,7 +49,8 @@ def get_og_image(article_url):
     return ""
 
 def fetch_gs_outlooks():
-    url = "https://goldmansachs.com" + "outlooks"
+    gs_base = full_url("www.goldmansachs.com")
+    url = f"{gs_base}/insights/outlooks"
     items = []
     try:
         soup = BeautifulSoup(fetch_url(url, timeout=15), "html.parser")
@@ -56,11 +60,10 @@ def fetch_gs_outlooks():
             title = " ".join(a.get_text().split())
             if "/insights/articles/" in href and len(title) > 25 and href not in seen:
                 seen.add(href)
-                full_url = urljoin("https://goldmansachs.com", href)
                 items.append({
                     "source": "Goldman Sachs Outlooks",
                     "title": title,
-                    "link": full_url,
+                    "link": urljoin(gs_base, href),
                     "published": "Featured Outlook",
                     "image": "",
                     "accent": "#1e3a8a"
@@ -80,11 +83,12 @@ def fetch_gs_outlooks():
         })
     return items
 
+
 def collect_articles():
     articles = fetch_gs_outlooks()
     for label, url, accent in ARTICLE_FEEDS:
         try:
-            feed = feedparser.parse(url, agent=USER_AGENT)
+            feed = feedparser.parse(full_url(url), agent=USER_AGENT)
             for entry in feed.entries[:3]:
                 title = entry.get("title", "Untitled Article").strip()
                 link = entry.get("link", "#").strip()
@@ -118,7 +122,7 @@ def collect_podcasts():
     podcasts = []
     for label, url, accent in PODCAST_FEEDS:
         try:
-            feed = feedparser.parse(url, agent=USER_AGENT)
+            feed = feedparser.parse(full_url(url), agent=USER_AGENT)
             show_img = feed.feed.get("image", {}).get("href") or feed.feed.get("image", {}).get("url", "")
             for entry in feed.entries[:3]:
                 title = entry.get("title", "Untitled Episode").strip()

@@ -2,8 +2,8 @@ name: Update Dashboard
 
 on:
   schedule:
-    - cron: '0 11 * * *' # Runs automatically every morning at 6:00 AM EST (11:00 UTC)
-  workflow_dispatch:       # Lets you trigger a manual refresh anytime
+    - cron: '0 11 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -16,10 +16,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install feedparser
+      - run: pip install feedparser beautifulsoup4
       - run: python fetch.py
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@https://github.com"
           git add index.html
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update feeds" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update v2 dashboard" && git push)

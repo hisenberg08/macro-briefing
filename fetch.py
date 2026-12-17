@@ -10,21 +10,21 @@ from urllib.parse import urljoin
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
 PODCAST_FEEDS = [
-    ("Goldman Sachs Exchanges", "https://megaphone.fm", "#1e3a8a"),
-    ("Bloomberg Odd Lots", "https://omnycontent.com", "#0f766e"),
-    ("Macro Hive Conversations", "https://libsyn.com", "#4338ca"),
-    ("MacroVoices", "https://podbean.com", "#b45309"),
-    ("IMF Podcasts", "https://libsyn.com", "#0369a1"),
+    ("Goldman Sachs Exchanges", "https://megaphone.fm" + "GLD9218176758", "#1e3a8a"),
+    ("Bloomberg Odd Lots", "https://omnycontent.com" + "e73c998e-6e60-432f-8610-ae210140c5b1/8a94442e-5a74-4fa2-8b8d-ae27003a8d6b/982f5071-765c-403d-969d-ae27003a8d83/podcast.rss", "#0f766e"),
+    ("Macro Hive Conversations", "https://libsyn.com" + "rss", "#4338ca"),
+    ("MacroVoices", "https://podbean.com" + "feed.xml", "#b45309"),
+    ("IMF Podcasts", "https://libsyn.com" + "rss", "#0369a1"),
 ]
 
 ARTICLE_FEEDS = [
-    ("NY Fed: Liberty Street", "https://newyorkfed.org", "#1d4ed8"),
-    ("St. Louis Fed: On the Economy", "https://stlouisfed.org", "#047857"),
-    ("Bank of England: Bank Underground", "https://bankunderground.co.uk", "#6d28d9"),
-    ("VoxEU (CEPR)", "https://cepr.org", "#be123c"),
-    ("Klement on Investing", "https://substack.com", "#0f766e"),
-    ("Marginal Revolution", "https://marginalrevolution.com", "#b45309"),
-    ("Calculated Risk", "https://substack.com", "#334155"),
+    ("NY Fed: Liberty Street", "https://newyorkfed.org" + "feed/", "#1d4ed8"),
+    ("St. Louis Fed: On the Economy", "https://stlouisfed.org" + "page%20resources/publications/blog-entries", "#047857"),
+    ("Bank of England: Bank Underground", "https://bankunderground.co.uk" + "feed/", "#6d28d9"),
+    ("VoxEU (CEPR)", "https://cepr.org" + "vox-content", "#be123c"),
+    ("Klement on Investing", "https://substack.com" + "feed", "#0f766e"),
+    ("Marginal Revolution", "https://marginalrevolution.com" + "feed", "#b45309"),
+    ("Calculated Risk", "https://substack.com" + "feed", "#334155"),
 ]
 
 def fetch_url(url, timeout=10):
@@ -46,7 +46,7 @@ def get_og_image(article_url):
     return ""
 
 def fetch_gs_outlooks():
-    url = "https://goldmansachs.com"
+    url = "https://goldmansachs.com" + "outlooks"
     items = []
     try:
         soup = BeautifulSoup(fetch_url(url, timeout=15), "html.parser")

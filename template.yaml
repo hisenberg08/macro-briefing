@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Market Briefing Hub</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --surface: #141b2d;
+    --surface-hover: #1c253b;
+    --border: #26314a;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding-bottom: 100px;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(11, 15, 25, 0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 1rem 2rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .brand { display: flex; align-items: baseline; gap: 0.75rem; }
+  .brand h1 { font-size: 1.25rem; margin: 0; letter-spacing: -0.02em; color: #fff; }
+  .updated { font-size: 0.75rem; color: var(--muted); }
+  .tabs {
+    display: flex;
+    gap: 0.5rem;
+    background: var(--surface);
+    padding: 0.3rem;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  .tab-btn {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 0.5rem 1.1rem;
+    border-radius: 7px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    transition: all 0.15s ease;
+  }
+  .tab-btn:hover { color: #fff; }
+  .tab-btn.active { background: #2563eb; color: #fff; }
+  .badge {
+    font-size: 0.72rem;
+    background: rgba(255, 255, 255, 0.15);
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+  }
+  main { max-width: 1280px; margin: 2rem auto; padding: 0 2rem; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 1.5rem;
+  }
+  .media-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    text-decoration: none;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+  .media-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--accent);
+    background: var(--surface-hover);
+  }
+  .thumb-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #1e293b;
+  }
+  .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .fallback-cover {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    text-align: center;
+    font-weight: 700;
+    font-size: 1.05rem;
+    letter-spacing: 0.02em;
+    color: rgba(255, 255, 255, 0.92);
+    text-transform: uppercase;
+  }
+  .card-body {
+    padding: 1rem 1.15rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+  .source-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--accent);
+    margin-bottom: 0.4rem;
+  }
+  .card-title {
+    font-size: 0.98rem;
+    font-weight: 600;
+    line-height: 1.4;
+    margin: 0 0 0.75rem;
+    color: #f8fafc;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .card-meta { font-size: 0.78rem; color: var(--muted); margin-top: auto; }
+  .card-footer {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+  }
+  .play-btn {
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background 0.15s ease;
+  }
+  .play-btn:hover { background: #1d4ed8; }
+  .link-btn { background: #334155; }
+  #player-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: rgba(15, 23, 42, 0.97);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border);
+    padding: 0.75rem 2rem;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    z-index: 100;
+  }
+  #player-bar.visible { display: flex; }
+  .now-playing { display: flex; align-items: center; gap: 0.85rem; min-width: 220px; max-width: 360px; }
+  .now-playing img { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: #1e293b; }
+  .np-text { overflow: hidden; }
+  .np-title { font-size: 0.85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np-source { font-size: 0.74rem; color: var(--accent); }
+  audio { flex: 1; max-width: 600px; height: 36px; }
+  .speed-btn {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.35rem 0.65rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  @media (max-width: 700px) {
+    header, main { padding: 1rem; }
+    #player-bar { flex-direction: column; align-items: stretch; gap: 0.5rem; padding: 0.75rem 1rem; }
+    .now-playing { max-width: 100%; }
+  }
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="brand">
+    <h1>Market Briefing</h1>
+    <span class="updated">Updated __UPDATED_TIME__</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab-btn active" onclick="switchTab('articles', this)">
+      Articles <span class="badge">__ARTICLES_COUNT__</span>
+    </button>
+    <button class="tab-btn" onclick="switchTab('podcasts', this)">
+      Podcasts <span class="badge">__PODCASTS_COUNT__</span>
+    </button>
+  </nav>
+</header>
+
+<main>
+  <section id="tab-articles" class="tab-panel active">
+    <div class="grid">
+      __ARTICLES_HTML__
+    </div>
+  </section>
+
+  <section id="tab-podcasts" class="tab-panel">
+    <div class="grid">
+      __PODCASTS_HTML__
+    </div>
+  </section>
+</main>
+
+<div id="player-bar">
+  <div class="now-playing">
+    <img id="np-img" src="" alt="" style="display:none;">
+    <div class="np-text">
+      <div id="np-source" class="np-source">Podcast</div>
+      <div id="np-title" class="np-title">Select an episode</div>
+    </div>
+  </div>
+  <audio id="audio-el" controls preload="none"></audio>
+  <button id="speed-btn" class="speed-btn" onclick="cycleSpeed()">1.0x</button>
+</div>
+
+<script>
+  function switchTab(tabName, btn) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + tabName).classList.add('active');
+    btn.classList.add('active');
+  }
+
+  const speeds = [1.0, 1.25, 1.5, 1.75, 2.0];
+  let speedIdx = 0;
+
+  function playFromBtn(btn) {
+    const bar = document.getElementById('player-bar');
+    const audio = document.getElementById('audio-el');
+    const npImg = document.getElementById('np-img');
+
+    document.getElementById('np-title').textContent = btn.dataset.title;
+    document.getElementById('np-source').textContent = btn.dataset.source;
+    if (btn.dataset.img) {
+      npImg.src = btn.dataset.img;
+      npImg.style.display = 'block';
+    } else {
+      npImg.style.display = 'none';
+    }
+
+    audio.src = btn.dataset.audio;
+    audio.playbackRate = speeds[speedIdx];
+    bar.classList.add('visible');
+    audio.play();
+  }
+
+  function cycleSpeed() {
+    speedIdx = (speedIdx + 1) % speeds.length;
+    const rate = speeds[speedIdx];
+    document.getElementById('audio-el').playbackRate = rate;
+    document.getElementById('speed-btn').textContent = rate.toFixed(2).replace(/\.00$/, '.0') + 'x';
+  }
+</script>
+</body>
+</html>
